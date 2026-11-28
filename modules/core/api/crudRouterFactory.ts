@@ -198,6 +198,11 @@ export interface CrudRouterConfig<
      */
     platformListCollection?: string;
     selectSearchField?: string;
+    /**
+     * More fields the select's search matches, any of them (a person found by first or last name, phone or number).
+     * `selectSearchField` still sorts and labels; this only widens the search.
+     */
+    selectSearchFields?: string[];
 
     /**
      * Mongoose projection for the select route (space-separated fields).
@@ -484,7 +489,9 @@ export function createCrudRouter<
             filter._id = {$in: ids};
         } else {
             if (name !== undefined && name !== "") {
-                filter[selectSearchField] = {$regex: escapeRegex(String(name).trim()), $options: "i"};
+                const match = {$regex: escapeRegex(String(name).trim()), $options: "i"};
+                if (config.selectSearchFields?.length) filter.$or = config.selectSearchFields.map((field) => ({[field]: match}));
+                else filter[selectSearchField] = match;
             }
             if (dslFilterQuery && Object.keys(dslFilterQuery as object).length > 0) {
                 filter.$and = [...((filter.$and as unknown[]) ?? []), dslFilterQuery];
