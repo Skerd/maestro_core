@@ -15,6 +15,7 @@ import {assertPlatformCompany, isPlatformCompany} from "@coreModule/utilities/se
 import type {ICompany} from "@coreModule/database/schemas/company/company";
 import {nestedEntityToRef} from "@coreModule/utilities/mappers/common.mapper";
 import {ServerError} from "armonia/src/modules/core/types";
+import {mayReadHealthData} from "@coreModule/utilities/security/healthAccess";
 
 const router = Router();
 
@@ -22,19 +23,29 @@ const router = Router();
  * The session's company owns the file, or the owner shared it with that company. The platform company is different:
  * its members are portal accounts that do not know each other, so a file it holds that is not public opens only for
  * the person who uploaded it (a patient's X-rays sent to clinics, D189); the companies it was shared with still open it.
+ * In a company, a sealed health file opens only for a member who may read health data (D201).
  */
-function companyOwnsMedia(
+async function companyOwnsMedia(
     _mediaId: unknown,
-    media: Pick<IMedia, "company" | "sharedWithCompanies" | "isPublic" | "createdBy">,
+    media: Pick<IMedia, "company" | "sharedWithCompanies" | "isPublic" | "createdBy" | "encrypted">,
     context: Record<string, unknown>,
 ): Promise<boolean> {
     const company = context.company as Pick<ICompany, "_id" | "isPlatformOwner"> | undefined;
     const sessionCompany = String(company?._id ?? "");
     const mediaCompany = String(nestedEntityToRef(media.company) ?? "");
-    if (sessionCompany === "") return Promise.resolve(false);
-    if (sessionCompany !== mediaCompany) return Promise.resolve((media.sharedWithCompanies ?? []).map(String).includes(sessionCompany));
-    if (!isPlatformCompany(company) || media.isPublic === true) return Promise.resolve(true);
-    return Promise.resolve(String(nestedEntityToRef(media.createdBy) ?? "") === context.userId);
+    if (sessionCompany === "") return false;
+    if (sessionCompany === mediaCompany && isPlatformCompany(company)) {
+        return media.isPublic === true || String(nestedEntityToRef(media.createdBy) ?? "") === context.userId;
+    }
+    const reachable = sessionCompany === mediaCompany || (media.sharedWithCompanies ?? []).map(String).includes(sessionCompany);
+    if (!reachable || media.encrypted !== true) return reachable;
+    return mayReadHealthData(context.member as {isAdmin?: boolean; permissions?: string[]});
+}
+
+/** Who asks, for the access check: the session company, the user and their standing in it. */
+function accessContext(params: AuthenticatedMWType) {
+    const {userId, isAdmin, permissions} = params.actionUserCtx;
+    return {company: params.company, userId, member: {isAdmin, permissions}};
 }
 
 /** Another company's file the portal would serve: public, and not held by the content check (D177). */
@@ -108,7 +119,7 @@ async function serveMediaInfo(_params: AuthenticatedMWType, queryParams: any, re
         logger,
         languageCode,
         accessCheck,
-        context: {company: _params.company, userId: _params.actionUserCtx.userId},
+        context: accessContext(_params),
         deniedAsNotFound,
     });
     // A refused file answers like one that does not exist, so a stranger cannot learn it is there (D189)
@@ -126,7 +137,7 @@ async function serveMediaFile(params: AuthenticatedMWType, queryParams: any, req
         languageCode,
         cacheControl: "private",
         accessCheck,
-        context: {company: params.company, userId: params.actionUserCtx.userId},
+        context: accessContext(params),
         deniedAsNotFound,
         blurHeldForReview: true,
     });

@@ -10,6 +10,7 @@ import SchemaGuard from "@coreModule/database/security/schemaGuard";
 import {COLLECTED_DATA} from "@coreModule/database/collections";
 import {isModelForCompany} from "@coreModule/utilities/modules/modelModules";
 import {decryptHealthDiff} from "@coreModule/database/plugins/healthEncryption";
+import {auditTimelineMaskDefinition, hiddenActorLabel, type AuditTimelineMask} from "@coreModule/domain/audit/auditTimelineMasks";
 import {SanitizedFields} from "armonia/src/modules/core/types";
 import {
     DocumentAuditActorDto,
@@ -139,6 +140,17 @@ function filterAuditDiff(
     return out;
 }
 
+function withoutMaskedFields(diff: Record<string, AuditDiffEntry>, mask: AuditTimelineMask | null): Record<string, AuditDiffEntry> {
+    if (!mask) return diff;
+    return Object.fromEntries(Object.entries(diff).filter(([field]) => !mask.hiddenFields.includes(field)));
+}
+
+/** A hidden user is named by the mask's label, never by their name, email or id. */
+function maskedActor(actor: DocumentAuditActorDto | null, mask: AuditTimelineMask | null, languageCode: string): DocumentAuditActorDto | null {
+    if (!actor || !mask?.hiddenActorIds.includes(actor.id)) return actor;
+    return {id: "", displayName: hiddenActorLabel(mask, languageCode)};
+}
+
 function actorDto(populated: unknown): DocumentAuditActorDto | null {
     if (!populated || typeof populated !== "object" || Array.isArray(populated)) {
         return null;
@@ -207,7 +219,9 @@ async function getDocumentAuditLogs(reqBody: DocAuditParams, _routeParams: unkno
 
     const sanitizedRead = SchemaGuard.sanitizeFields(collected.model, collected.readFields, "read", actionUserCtx, languageCode);
 
-    let entityQ = collected.model.findOne({_id: new ObjectId(documentId), company: company._id}).select("_id");
+    // A record that hides part of itself hides it from its history too (D200).
+    const maskDefinition = auditTimelineMaskDefinition(collectionName);
+    let entityQ = collected.model.findOne({_id: new ObjectId(documentId), company: company._id}).select(["_id", ...(maskDefinition?.fields ?? [])]);
     const qAny = entityQ as {withDeleted?: () => typeof entityQ};
     if (typeof qAny.withDeleted === "function") {
         entityQ = qAny.withDeleted();
@@ -216,6 +230,7 @@ async function getDocumentAuditLogs(reqBody: DocAuditParams, _routeParams: unkno
     if (!entityRow) {
         throw apiValidationException("not_found", "", null, languageCode);
     }
+    const mask = maskDefinition?.maskFor({record: entityRow}) ?? null;
 
     const cursor = parseAuditCursor(cursorRaw);
     const oid = new ObjectId(documentId);
@@ -244,7 +259,7 @@ async function getDocumentAuditLogs(reqBody: DocAuditParams, _routeParams: unkno
         // Health values are stored sealed (D102); this reader may read the fields that are left.
         const diffFiltered = await decryptHealthDiff(
             collected.model.schema,
-            filterAuditDiff(doc.diff as Record<string, AuditDiffEntry>, sanitizedRead),
+            withoutMaskedFields(filterAuditDiff(doc.diff as Record<string, AuditDiffEntry>, sanitizedRead), mask),
             {collection: collected.model.collection.name, documentId: oid},
         );
         for (const [field, entry] of Object.entries(diffFiltered)) {
@@ -252,7 +267,7 @@ async function getDocumentAuditLogs(reqBody: DocAuditParams, _routeParams: unkno
             values.push(entry.from, entry.to);
             valuesByField.set(field, values);
         }
-        const actor = actorDto(doc.actorId);
+        const actor = maskedActor(actorDto(doc.actorId), mask, languageCode);
         entries.push({
             id: String(doc._id),
             createdAt:

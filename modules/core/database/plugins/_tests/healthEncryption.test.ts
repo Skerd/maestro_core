@@ -274,7 +274,9 @@ describe("health fields at rest (D102)", () => {
 });
 
 describe("health files at rest (D102)", () => {
-    const caller: TestCaller = {userId: new ObjectId().toString(), companyId: companyA.toString()};
+    // The company's admin may read health data (D201); a member without a health grant may not.
+    const caller: TestCaller = {userId: new ObjectId().toString(), companyId: companyA.toString(), isAdmin: true};
+    const plainMember: TestCaller = {userId: new ObjectId().toString(), companyId: companyA.toString()};
     const stranger: TestCaller = {userId: new ObjectId().toString(), companyId: companyB.toString()};
     const uploads = express.Router();
     uploads.post(
@@ -307,7 +309,10 @@ describe("health files at rest (D102)", () => {
         expect(downloaded.headers["cache-control"]).toBe("no-store");
         expect(Buffer.compare(downloaded.body, xray)).toBe(0);
 
-        // Media access is unchanged: another company's request does not even find the file (tenant scope).
+        // A member whose role reads no health field is answered as if the file did not exist (D201).
+        expect((await request(app).get(`/api/auxiliary/media/${mediaId}`).set(callerHeader(plainMember))).body.error_code).toBe("media_not_found");
+
+        // Another company's request does not even find the file (tenant scope).
         const denied = await request(app).get(`/api/auxiliary/media/${mediaId}`).set(callerHeader(stranger));
         expect(denied.body.error_code).toBe("media_not_found");
     });

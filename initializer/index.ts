@@ -34,6 +34,7 @@ import {registerModelModules} from "@coreModule/utilities/modules/modelModules";
 import {registerPlatformOnlyUse} from "@coreModule/database/plugins/platformOnlyPlugin";
 import {registerSelfServeBusinessTypes, type SelfServeBusinessType} from "@coreModule/domain/company/selfServeBusinessTypes";
 import {registerReportables, type ReportableDefinition} from "@coreModule/domain/reports/reportables";
+import {registerAuditTimelineMasks, type AuditTimelineMaskDefinition} from "@coreModule/domain/audit/auditTimelineMasks";
 import {coreReportables} from "@coreModule/domain/reports/coreReportables";
 import {createUsers} from "@coreModule/database/schemas/user/user.defaults";
 import {createCompanies} from "@coreModule/database/schemas/company/company.defaults";
@@ -58,6 +59,8 @@ type ModuleBootstrap = {
     selfServeBusinessTypes?: SelfServeBusinessType[];
     /** The public things people can report to the platform, and how to hide one (D191); registered under the folder name. */
     reportables?: ReportableDefinition[];
+    /** Records whose change history hides what the record hides (D200); registered under the folder name. */
+    auditTimelineMasks?: AuditTimelineMaskDefinition[];
 };
 
 const coreModels: Model<any>[] = [
@@ -128,6 +131,7 @@ export async function loadOptionalModuleBootstraps(parentLogger?: serverLogger):
             }
             registerSelfServeBusinessTypes(moduleEntry.name, bootstrap.selfServeBusinessTypes ?? []);
             registerReportables(moduleEntry.name, bootstrap.reportables ?? []);
+            registerAuditTimelineMasks(moduleEntry.name, bootstrap.auditTimelineMasks ?? []);
             logger.debug(`Loaded moduleBootstrap for [${moduleEntry.name}]`);
         } catch (error: any) {
             logger.err(`Failed to load moduleBootstrap for ${moduleEntry.name}`, error);
