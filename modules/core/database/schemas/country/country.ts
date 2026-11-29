@@ -26,6 +26,8 @@ export interface ICountry extends Document, IOwnershipPluginFields, IRequestable
     name: string;
     code: string;
     phoneCode: string;
+    /** The country's ISO 4217 currency ("ALL", "EUR"): a new business there starts in it (D212). */
+    currency?: string;
 }
 
 const CountrySchema = new Schema<ICountry>(
@@ -51,6 +53,18 @@ const CountrySchema = new Schema<ICountry>(
             minlength: COUNTRY_CODE_MIN,
             maxlength: COUNTRY_CODE_MAX,
             dynamicTableConfiguration: {},
+            permissions: {
+                self: {
+                    publicRead: true
+                }
+            }
+        },
+        currency: {
+            type: SchemaTypes.String,
+            uppercase: true,
+            trim: true,
+            maxlength: 3,
+            dynamicTableConfiguration: {hideColumn: true, filterable: false},
             permissions: {
                 self: {
                     publicRead: true

@@ -170,6 +170,8 @@ export interface IUser extends Document, ILifeCyclePluginFields {
     timezone: string;
     /** The language server-rendered notices (SMS, WhatsApp, Telegram) are written in (D128); unset until picked. */
     preferredLanguage?: SupportedLocale;
+    /** The country the person lives in, kept from the first form that asked (D211); forms fill it in from here. */
+    country?: ObjectId;
     birthday: Date;
     phoneNumber: string;
     companies: ICompany[];
@@ -292,6 +294,21 @@ const UserSchema = new Schema<IUser>(
                     write: "no-permission"
                 }
             },
+        },
+        // A platform country (D211): set the first time a form asks where the person lives; the person may change it.
+        country: {
+            type: SchemaTypes.ObjectId,
+            ref: "Country",
+            permissions: {
+                self: {
+                    publicRead: true,
+                    publicWrite: true,
+                },
+                others: {
+                    write: "no-permission"
+                }
+            },
+            dynamicTableConfiguration: {hideColumn: true, filterable: false},
         },
         birthday: {
             type: SchemaTypes.Date,

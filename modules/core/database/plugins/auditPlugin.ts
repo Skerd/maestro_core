@@ -18,7 +18,21 @@ const toComparable = (value: unknown) => {
     return value;
 };
 
-const buildDiff = (previous: LeanDoc, current: LeanDoc): Record<string, AuditDiffEntry> => {
+/**
+ * Top-level fields a schema keeps out of its change history (`audit: false`, D213): bookkeeping such as unread
+ * counters or link versions, which change on every read or send and mean nothing to a person reading the history.
+ */
+const unauditedBySchema = new WeakMap<Schema, Set<string>>();
+export function unauditedPaths(schema: Schema): Set<string> {
+    let paths = unauditedBySchema.get(schema);
+    if (!paths) {
+        paths = new Set(Object.entries(schema.paths).filter(([, type]) => (type.options as {audit?: boolean} | undefined)?.audit === false).map(([path]) => path.split(".")[0]));
+        unauditedBySchema.set(schema, paths);
+    }
+    return paths;
+}
+
+const buildDiff = (previous: LeanDoc, current: LeanDoc, skip: Set<string> = new Set()): Record<string, AuditDiffEntry> => {
     const diff: Record<string, AuditDiffEntry> = {};
     const keys = new Set<string>([
         ...Object.keys(previous || {}),
@@ -26,7 +40,7 @@ const buildDiff = (previous: LeanDoc, current: LeanDoc): Record<string, AuditDif
     ]);
 
     for (const key of keys) {
-        if (OMIT_FIELDS.has(key)) {
+        if (OMIT_FIELDS.has(key) || skip.has(key)) {
             continue;
         }
         const before = toComparable(previous ? previous[key] : null);
@@ -70,7 +84,7 @@ export async function auditOperatorUpdate(
     session?: ClientSession | null,
 ): Promise<void> {
     if (!auditedSchemas.has(model.schema) || !current) return;
-    const diff = buildDiff(previous, current);
+    const diff = buildDiff(previous, current, unauditedPaths(model.schema));
     // `updatedAt` always moves; on its own it isn't a change worth an entry
     if (Object.keys(diff).every(key => key === "updatedAt")) return;
     const companyId = companyIdOf(current.company) ?? companyIdOf(previous?.company);
@@ -196,7 +210,9 @@ export const auditPlugin = (schema: Schema): void => {
             // Health values are sealed now, before the write: a change whose history cannot be sealed is refused (D103).
             const orgId = requestContext.getStore()?.actionUserCtx?.orgId;
             const companyId = companyIdOf(doc.company) ?? (orgId ? new ObjectId(orgId) : null);
-            const diff = buildDiff(previous, current);
+            const diff = buildDiff(previous, current, unauditedPaths(schema));
+            // An update that moved only bookkeeping (and so `updatedAt`) is no change worth an entry.
+            if (!doc.isNew && Object.keys(diff).every((key) => key === "updatedAt")) doc.$locals.auditAction = undefined;
             doc.$locals.auditDiff = companyId
                 ? await encryptHealthDiff(schema, diff, {company: companyId, collection: doc.collection.name, documentId: doc._id})
                 : diff;

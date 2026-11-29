@@ -84,6 +84,7 @@ async function validateToken(params: AuthenticatedMWType): Promise<ValidateToken
             surname: userInfo.surname,
             timezone: userInfo.timezone,
             preferredLanguage: userInfo.preferredLanguage,
+            ...(userInfo.country ? {country: String(userInfo.country)} : {}),
             photo: userInfo.photo?._id || undefined,
             cover: userInfo.cover?._id || undefined,
             permissions: await userInfo.getCompanyRolePermissions(company._id)

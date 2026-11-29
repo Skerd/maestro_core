@@ -23,6 +23,7 @@ export async function createCountries(parentLogger: serverLogger, company: IComp
                 name: country.name,
                 code: country.isoCode,
                 phoneCode: country.phonecode,
+                ...(country.currency ? {currency: country.currency} : {}),
                 company: company,
                 createdBy: company.createdBy
             }));
@@ -48,6 +49,16 @@ export async function createCountries(parentLogger: serverLogger, company: IComp
             }
             await Country.bulkSave(missingPhoneCode);
             logger.debug(`Backfilled phoneCode on ${missingPhoneCode.length} countries.`);
+        }
+
+        // Each country's ISO 4217 currency, from the same list (D212): a new business there starts in it.
+        const missingCurrency = await Country.find({company: company, $or: [{currency: {$exists: false}}, {currency: ""}, {currency: null}]});
+        if (missingCurrency.length > 0) {
+            const currencyByIso = new Map(CountryList.getAllCountries().map((c) => [c.isoCode, c.currency]));
+            const fillable = missingCurrency.filter((doc) => currencyByIso.get(doc.code));
+            for (const doc of fillable) doc.currency = currencyByIso.get(doc.code);
+            if (fillable.length) await Country.bulkSave(fillable);
+            logger.debug(`Backfilled currency on ${fillable.length} countries.`);
         }
 
         logger.finish("Finished creating countries!");

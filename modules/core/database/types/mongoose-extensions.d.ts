@@ -69,6 +69,11 @@ declare module "mongoose" {
          * field may never appear in a snippet.
          */
         sensitivity?: "health" | "identity" | "payment";
+        /**
+         * `false` keeps the field out of the change history (D213): bookkeeping (unread counters, link versions) that
+         * changes on every read or send. An update changing nothing else writes no entry.
+         */
+        audit?: false;
 
         dynamicTableConfiguration?: {
             /**

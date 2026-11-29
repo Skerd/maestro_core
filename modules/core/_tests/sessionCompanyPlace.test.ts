@@ -12,7 +12,7 @@ vi.mock("@coreModule/utilities/middlewares/authMW", async () => {
         default: () => (req: {body: Record<string, unknown>}, _res: unknown, next: () => void) => {
             req.body.logger = getLogger("validateToken-test");
             req.body.userInfo = {
-                _id: new Id(), username: "arta@example.com", name: "Arta", surname: "Hoxha", timezone: "Europe/Tirane",
+                _id: new Id(), username: "arta@example.com", name: "Arta", surname: "Hoxha", timezone: "Europe/Tirane", country: new Id("650000000000000000000001"),
                 getCompanyRolePermissions: async () => [],
             };
             req.body.company = {_id: new Id(companyId), name: "Kudoo Market", timezone: "Europe/Tirane"};
@@ -52,5 +52,10 @@ describe("session company", () => {
 
         expect(res.status).toBe(200);
         expect(res.body.company).toMatchObject({location: {latitude: 41.3234, longitude: 19.8182}, country: countryId});
+    });
+
+    it("carries the person's own country, kept on their account (D211)", async () => {
+        const res = await request(app).get("/api/user/validateToken");
+        expect(res.body.country).toBe("650000000000000000000001");
     });
 });
