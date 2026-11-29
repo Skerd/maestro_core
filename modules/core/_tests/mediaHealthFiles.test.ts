@@ -28,7 +28,7 @@ const owner: TestCaller = {userId: new ObjectId().toString(), companyId: clinic.
 const app = appFor([{...mediaRoute, basePath: "/api/auxiliary/media"}]);
 
 /** A file record only: whether it opens is decided before its bytes are read. */
-async function storedFile(encrypted: boolean): Promise<string> {
+async function storedFile(encrypted: boolean, extra: Record<string, unknown> = {}): Promise<string> {
     const media = await withTenant(clinic, () => Media.collection.insertOne({
         company: clinic,
         fileId: new ObjectId(),
@@ -41,6 +41,7 @@ async function storedFile(encrypted: boolean): Promise<string> {
         isPublic: false,
         sharedWithCompanies: [],
         deletedAt: null,
+        ...extra,
     }));
     return media.insertedId.toString();
 }
@@ -83,5 +84,26 @@ describe("sealed health files (D201)", () => {
     it("leave the company's other files open for every member", async () => {
         const invoice = await storedFile(false);
         expect(await infoStatus(frontDesk, invoice)).toBe(200);
+    });
+});
+
+describe("a company's customers (D206)", () => {
+    // A member whose roles grant nothing: a patient, shopper or renter on the company's sign-up role.
+    const customer: TestCaller = {userId: new ObjectId().toString(), companyId: clinic.toString(), permissions: []};
+
+    it("open no file staff stored for someone else, sealed or not", async () => {
+        const staffAttachment = await storedFile(false, {createdBy: new ObjectId(owner.userId)});
+        const xRay = await storedFile(true);
+        for (const file of [staffAttachment, xRay]) {
+            const info = await request(app).get(`/api/auxiliary/media/${file}/info`).set(callerHeader(customer));
+            expect(info.body.error_code).toBe("media_not_found");
+        }
+        // Staff keep opening the plain file.
+        expect(await infoStatus(frontDesk, staffAttachment)).toBe(200);
+    });
+
+    it("open the company's public files and their own uploads", async () => {
+        expect(await infoStatus(customer, await storedFile(false, {isPublic: true}))).toBe(200);
+        expect(await infoStatus(customer, await storedFile(false, {createdBy: new ObjectId(customer.userId)}))).toBe(200);
     });
 });

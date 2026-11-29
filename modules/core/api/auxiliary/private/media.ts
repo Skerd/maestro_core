@@ -38,8 +38,15 @@ async function companyOwnsMedia(
         return media.isPublic === true || String(nestedEntityToRef(media.createdBy) ?? "") === context.userId;
     }
     const reachable = sessionCompany === mediaCompany || (media.sharedWithCompanies ?? []).map(String).includes(sessionCompany);
-    if (!reachable || media.encrypted !== true) return reachable;
-    return mayReadHealthData(context.member as {isAdmin?: boolean; permissions?: string[]});
+    if (!reachable) return false;
+    const member = context.member as {isAdmin?: boolean; permissions?: string[]} | undefined;
+    // A customer of the company (a member whose roles grant nothing, such as a patient on the sign-up role) is not
+    // staff: they open only public files and their own uploads, never another customer's (D206).
+    if (!member?.isAdmin && !member?.permissions?.length) {
+        return media.isPublic === true || String(nestedEntityToRef(media.createdBy) ?? "") === context.userId;
+    }
+    if (media.encrypted !== true) return true;
+    return mayReadHealthData(member);
 }
 
 /** Who asks, for the access check: the session company, the user and their standing in it. */

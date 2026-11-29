@@ -32,9 +32,11 @@ import {withTenant} from "@coreModule/utilities/endpoints/tenantScope";
 // Portal accounts all sign in to the platform company; they are strangers to each other (D189).
 const patient: TestCaller = {userId: new ObjectId().toString(), companyId: ids.platform};
 const otherPortalUser: TestCaller = {userId: new ObjectId().toString(), companyId: ids.platform};
-const clinicStaff: TestCaller = {userId: new ObjectId().toString(), companyId: ids.clinic};
-const shopStaff: TestCaller = {userId: new ObjectId().toString(), companyId: ids.shop};
-const shopColleague: TestCaller = {userId: new ObjectId().toString(), companyId: ids.shop};
+// Staff hold a role that grants something; a member granted nothing is a customer (D206).
+const STAFF_ROLE = ["media[read:self:fileName]"];
+const clinicStaff: TestCaller = {userId: new ObjectId().toString(), companyId: ids.clinic, permissions: STAFF_ROLE};
+const shopStaff: TestCaller = {userId: new ObjectId().toString(), companyId: ids.shop, permissions: STAFF_ROLE};
+const shopColleague: TestCaller = {userId: new ObjectId().toString(), companyId: ids.shop, permissions: STAFF_ROLE};
 
 const uploads = express.Router();
 uploads.post(
