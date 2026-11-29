@@ -222,7 +222,9 @@ function setupEndpointsHeaderValidationHandling(application: Application, parent
                 req.headers["language"] = CONSTANTS.DEFAULT_LANGUAGE;
             }
             const languageCode = req.header("language");
-            const isMedia = req.originalUrl.includes("/media");
+            // The browser fetches these itself, with no way to add headers: media in an <img>, and an installable portal
+            // page's manifest and icons.
+            const isMedia = req.originalUrl.includes("/media") || /^\/api\/portal\/(?:manifest\.webmanifest|app-icon\.png)(?:\?|$)/.test(req.originalUrl);
             if( !deviceId && !isMedia){
                 throw apiValidationException("api_header_value_missing", null, null, languageCode, ["x-device-id"]);
             }

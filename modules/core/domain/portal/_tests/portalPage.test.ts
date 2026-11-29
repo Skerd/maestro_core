@@ -27,7 +27,7 @@ vi.mock("@coreModule/utilities/marketing/portalCompanies", async (importOriginal
     portalCompanyRefs: async (ids: ObjectId[]) => new Map(ids.filter((id) => id.equals(adria._id)).map((id) => [id.toString(), {name: "Adria", slug: "adria"}])),
 }));
 
-import {describePortalPage, type PortalBlogReader} from "../portalPage";
+import {describePortalPage, portalAppInstall, type PortalBlogReader} from "../portalPage";
 import {isCrawler, renderPortalPage} from "../portalPageHtml";
 import {portalRobots, portalSitemap} from "../portalSitemap";
 import {clearPortalLandings} from "../portalLandings";
@@ -181,6 +181,37 @@ describe("renderPortalPage (D181)", () => {
         const account = await page("/account");
         if (!account) throw new Error("no page");
         expect(renderPortalPage(template, account, false)).toContain('<meta name="robots" content="noindex" />');
+    });
+
+    it("installs a company's pages as its app, and leaves the rest of the apex on the portal's own manifest", async () => {
+        const withInstall = template.replace("<title>", '<link rel="manifest" href="/manifest.webmanifest" />\n    <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png" />\n    <meta name="apple-mobile-web-app-title" content="Kudoo" />\n    <title>');
+        const apex = await page("/");
+        if (!apex) throw new Error("no page");
+        expect(apex.install).toBeUndefined();
+        expect(renderPortalPage(withInstall, apex, false)).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
+
+        // The company's pages on the apex, its home and an item alike.
+        expect((await page("/fixture/adria"))?.install).toEqual({name: "Adria", path: "/fixture/adria"});
+        const item = await page("/fixture/adria/item?id=7");
+        if (!item) throw new Error("no page");
+        expect(item.install).toEqual({name: "Adria", path: "/fixture/adria"});
+        const html = renderPortalPage(withInstall, {...item, install: {name: 'Adria "Cars" & Co', path: "/fixture/adria"}}, false);
+        expect(html).toContain('<link rel="manifest" href="/api/portal/manifest.webmanifest?path=%2Ffixture%2Fadria" />');
+        expect(html).toMatch(/<link rel="apple-touch-icon" href="\/api\/portal\/app-icon\.png\?path=%2Ffixture%2Fadria&amp;variant=maskable&amp;size=180&amp;v=[0-9a-f]{8}" \/>/);
+        expect(html).toContain('<meta name="apple-mobile-web-app-title" content="Adria &quot;Cars&quot; &amp; Co" />');
+
+        // Its own site installs from its root.
+        host.companyId = adria._id;
+        expect((await page("/"))?.install).toEqual({name: "Adria", path: "/"});
+    });
+
+    it("tells which company app an install request is for", async () => {
+        expect(await portalAppInstall("portal.test", "en-US", "/fixture/adria")).toEqual({name: "Adria", path: "/fixture/adria"});
+        expect(await portalAppInstall("portal.test", "en-US", "/fixture/nobody")).toBeNull();
+        expect(await portalAppInstall("portal.test", "en-US", "/elsewhere/adria")).toBeNull();
+        expect(await portalAppInstall("portal.test", "en-US", undefined)).toBeNull();
+        host.companyId = adria._id;
+        expect(await portalAppInstall("adria.portal.test", "en-US", "/anything")).toEqual({name: "Adria", path: "/"});
     });
 
     it("knows crawlers and link previews from people", () => {

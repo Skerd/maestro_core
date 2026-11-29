@@ -7,6 +7,7 @@
  */
 
 import type {PortalPage} from "./portalPage";
+import {portalAppIconUrl, portalAppManifestUrl, type PortalAppInstall} from "armonia/src/modules/core/helpers/portalAppInstall";
 
 /** Link previews and search crawlers: they get the plain copy; people get the app at once, with no flash of it. */
 const CRAWLER_AGENT = /bot|crawl|spider|slurp|facebookexternalhit|embedly|preview|whatsapp|telegram|discord|pinterest|bingpreview/i;
@@ -62,6 +63,14 @@ function plainCopy(page: PortalPage): string {
     ].join("");
 }
 
+/** A company's pages install as its app: the manifest and home-screen icon come from the API, not the portal app's own. */
+function withInstallLinks(html: string, install: PortalAppInstall): string {
+    return html
+        .replace(/(<link rel="manifest" href=")[^"]*"/i, (_match, start: string) => `${start}${escapeHtml(portalAppManifestUrl(install))}"`)
+        .replace(/(<link rel="apple-touch-icon" href=")[^"]*"/i, (_match, start: string) => `${start}${escapeHtml(portalAppIconUrl(install, "maskable", 180))}"`)
+        .replace(/(<meta name="apple-mobile-web-app-title" content=")[^"]*"/i, (_match, start: string) => `${start}${escapeHtml(install.name)}"`);
+}
+
 /** `template` (the app's `index.html`) carrying `page`'s head, and its plain copy when `withCopy`. */
 export function renderPortalPage(template: string, page: PortalPage, withCopy: boolean): string {
     let html = template.replace(/<html([^>]*)\slang="[^"]*"/i, `<html$1 lang="${escapeHtml(page.language)}"`);
@@ -69,6 +78,7 @@ export function renderPortalPage(template: string, page: PortalPage, withCopy: b
     html = /<title>[\s\S]*?<\/title>/i.test(html)
         ? html.replace(/<title>[\s\S]*?<\/title>/i, () => head)
         : html.replace(/<\/head>/i, () => `    ${head}\n  </head>`);
+    if (page.install) html = withInstallLinks(html, page.install);
     if (withCopy) html = html.replace(/<div id="root"><\/div>/i, () => `<div id="root">${plainCopy(page)}</div>`);
     return html;
 }

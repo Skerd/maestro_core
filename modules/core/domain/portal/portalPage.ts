@@ -9,6 +9,7 @@
 
 import type {PortalCatalogItem, PortalLanding} from "armonia/src/modules/core/api/portal/public/portal/portal.dto";
 import {SUPPORTED_LOCALES, type SupportedLocale} from "armonia/src/modules/core/constants";
+import type {PortalAppInstall} from "armonia/src/modules/core/helpers/portalAppInstall";
 import {portalCitySlug} from "armonia/src/modules/core/helpers/slug";
 import type {PublicBlogFormResponseType} from "armonia/src/modules/core/api/auxiliary/public/blog/blog.form.response.type";
 import type {PublicBlogSingleFormResponseType} from "armonia/src/modules/core/api/auxiliary/public/blog/blogSingle.form.response.type";
@@ -37,6 +38,8 @@ export type PortalPage = {
     /** Absolute address of the share preview's picture. */
     image?: string;
     siteName: string;
+    /** On a company's pages (its own site, or its pages on the apex), the app they install as; elsewhere the app's own. */
+    install?: PortalAppInstall;
     indexable: boolean;
     /** The share preview's kind (`og:type`). */
     type: "website" | "article" | "product";
@@ -132,14 +135,38 @@ async function routePage(context: PageContext): Promise<PortalPage> {
     if (rest[0] === "in" && rest.length === 2) return landingPage(context, provider, rest[1]);
     const listed = await listedCompany(provider, rest[0], context);
     if (!listed) return privatePage(context, url.pathname);
-    return companySitePage(context, provider, listed, rest.slice(1), url.search);
+    const page = await companySitePage(context, provider, listed, rest.slice(1), url.search);
+    // Installing from a company's pages on the apex installs that company, not the whole portal.
+    return {...page, install: listedInstall(provider, listed)};
 }
 
-function base(context: PageContext, pathname: string): Pick<PortalPage, "language" | "siteName" | "canonical" | "alternates" | "indexable" | "type" | "jsonLd" | "links"> {
+function listedInstall(provider: PortalProvider, company: ICompany): PortalAppInstall {
+    return {name: company.name, path: `/${provider.sitePath}/${portalSlug({_id: company._id, siteSlug: company.siteSlug})}`};
+}
+
+/**
+ * The app `host` installs as at `path`: the company on its own site; on the apex, the listed company whose pages' base
+ * `path` is (`/dentists/dental-smile`). Null on the apex outside a company's pages, which installs as the portal itself.
+ */
+export async function portalAppInstall(host: string, languageCode: string, path: string | undefined): Promise<PortalAppInstall | null> {
+    const site = await hostCompany(host, languageCode);
+    if (site.scope.companyId) return {name: site.company.name, path: "/"};
+    const segments = (path ?? "").split("/").filter(Boolean);
+    if (segments.length !== 2) return null;
+    const [sitePath, slug] = segments;
+    const provider = listPortalProviders().find((candidate) => candidate.sitePath === sitePath);
+    if (!provider) return null;
+    const language = resolveEmailLocaleTag(languageCode);
+    const company = await inPortalScope(site.scope, () => listedCompany(provider, slug, {scope: site.scope, language}));
+    return company ? listedInstall(provider, company) : null;
+}
+
+function base(context: PageContext, pathname: string): Pick<PortalPage, "language" | "siteName" | "install" | "canonical" | "alternates" | "indexable" | "type" | "jsonLd" | "links"> {
     const {baseUrl} = context.request;
     return {
         language: context.language,
         siteName: context.siteName,
+        ...(context.scope.companyId ? {install: {name: context.siteName, path: "/"}} : {}),
         canonical: `${baseUrl}${withAddressLanguage(pathname, context.addressLanguage)}`,
         alternates: [
             ...SUPPORTED_LOCALES.map((locale) => ({hreflang: locale, href: `${baseUrl}${withAddressLanguage(pathname, locale)}`})),
@@ -263,7 +290,7 @@ async function landingPage(context: PageContext, provider: PortalProvider, cityS
 }
 
 /** The company an apex address names (`/car-rental/{slug}`), while the section lists it. */
-async function listedCompany(provider: PortalProvider, slug: string, context: PageContext): Promise<ICompany | null> {
+async function listedCompany(provider: PortalProvider, slug: string, context: Pick<PageContext, "scope" | "language">): Promise<ICompany | null> {
     const company = await findPortalSiteCompany(slug, "core", context.language).catch(() => null);
     if (!company) return null;
     const ids = await provider.companyIds(context.scope);
