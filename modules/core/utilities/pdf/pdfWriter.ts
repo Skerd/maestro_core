@@ -16,9 +16,16 @@ export function safePdfText(text: string | number | undefined): string {
     return String(text ?? "").replace(/[^\x20-\x7E\xA0-\xFF€—–‘’“”•]/g, "?");
 }
 
-/** `decimals` is the currency's `decimalPlaces` (GLB-08): JPY prints none, KWD three. */
-export function pdfMoney(amount: number, currency?: string, decimals = 2): string {
-    const formatted = amount.toLocaleString("en-US", {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
+/**
+ * An amount as the reader writes it (D215): `languageCode` sets the separators ("1.050,00" in Italian, "1’050.00" in
+ * Swiss German), `decimals` is the currency's `decimalPlaces` (GLB-08: JPY prints none, KWD three). A document without
+ * words of its own leaves the language out and prints English separators.
+ *
+ * @example pdfMoney(1050, "EUR", 2, "it-IT") // "EUR 1050,00"
+ */
+export function pdfMoney(amount: number, currency?: string, decimals = 2, languageCode = "en-US"): string {
+    // French groups digits with a narrow no-break space, which the standard fonts cannot print; a no-break space looks alike.
+    const formatted = amount.toLocaleString(languageCode, {minimumFractionDigits: decimals, maximumFractionDigits: decimals}).replace(/\u202F/g, "\u00A0");
     return currency ? `${currency} ${formatted}` : formatted;
 }
 
