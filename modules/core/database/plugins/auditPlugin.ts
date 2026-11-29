@@ -205,7 +205,9 @@ export const auditPlugin = (schema: Schema): void => {
             const model = doc.constructor as Model<any>;
             const current = doc.toObject({depopulate: true});
 
-            const previous = doc.isNew ? null : await model.findById(doc._id).lean();
+            // Read in the save's own session: a record saved twice in one transaction diffs against its first save,
+            // not against the state before the whole transaction (TD-B298).
+            const previous = doc.isNew ? null : await model.findById(doc._id).session(doc.$session() ?? null).lean();
             doc.$locals.auditAction = (doc.isNew ? "CREATE" : "UPDATE") as AuditAction;
             // Health values are sealed now, before the write: a change whose history cannot be sealed is refused (D103).
             const orgId = requestContext.getStore()?.actionUserCtx?.orgId;

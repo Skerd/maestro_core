@@ -43,3 +43,25 @@ describe("fields kept out of the history", {timeout: 60000}, () => {
         expect(entries[1]!.diff).toHaveProperty("title");
     }));
 });
+
+// TD-B298: the second save of a record in one transaction records only what that save changed.
+describe("a record saved twice in one transaction", {timeout: 60000}, () => {
+    it("records each save's own change, not the first one again", () => withTenant(company, async () => {
+        const ticket = await Ticket.create({company, title: "First"});
+        const session = await mongoose.startSession();
+        await session.withTransaction(async () => {
+            const inTransaction = (await Ticket.findById(ticket._id).session(session))!;
+            inTransaction.title = "Second";
+            await inTransaction.save({session});
+            inTransaction.title = "Third";
+            await inTransaction.save({session});
+        });
+        await session.endSession();
+
+        const updates = (await entriesOf(ticket._id)).filter((entry) => entry.action === "UPDATE");
+        expect(updates.map((entry) => (entry.diff as Record<string, {from: unknown; to: unknown}>).title)).toEqual([
+            {from: "First", to: "Second"},
+            {from: "Second", to: "Third"},
+        ]);
+    }));
+});
