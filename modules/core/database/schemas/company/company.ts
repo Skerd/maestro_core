@@ -742,8 +742,17 @@ CompanySchema.methods.createBot = async function (session?: ClientSession | null
     // Loaded here: the time zone helper reads companies through the company service, which loads this schema.
     const {companyTimeZone} = await import("@coreModule/utilities/time/companyTimeZone");
     const botId = new ObjectId();
+    // The bot wears the Kudoo icon. Without it (e.g. the image library failing) the bot is still created.
+    let photo: ObjectId | undefined;
+    try {
+        const {createCompanyBotPhoto} = await import("@coreModule/domain/company/companyBotPhoto");
+        photo = await createCompanyBotPhoto(this._id, botId, session);
+    } catch (e) {
+        getLogger("company_bot_photo").err(`No photo for the bot of '${this.name}': ${e instanceof Error ? e.message : String(e)}`);
+    }
     const createdBotUser = new User({
         _id: botId,
+        ...(photo ? {photo} : {}),
         registeredFrom: botId,
         username: `${this.name.replaceAll(" ", "")} AI Bot`,
         password: generateRandomString(64),
