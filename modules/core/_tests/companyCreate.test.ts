@@ -99,12 +99,17 @@ describe("PUT /api/company (TD-B115)", {timeout: 60000}, () => {
         expect([address.country, address.state, address.city].map(String)).toEqual([places.country, places.state, places.city].map(String));
         expect(await Country.collection.countDocuments({})).toBe(1);
 
-        // One logo file, moved to the new company and public like every company logo.
+        // The logo file, moved to the new company and public like every company logo; the only other file is the photo
+        // of the company's AI bot (the Kudoo icon), public too.
         const media = await Media.collection.find({}).toArray();
-        expect(media).toHaveLength(1);
-        expect(media[0]._id).toEqual(created!.logo);
-        expect(media[0].company).toEqual(id);
-        expect(media[0].isPublic).toBe(true);
+        expect(media).toHaveLength(2);
+        const logo = media.find((row) => row._id.equals(created!.logo));
+        expect(logo?.company).toEqual(id);
+        expect(logo?.isPublic).toBe(true);
+        const bot = await User.collection.findOne({isBot: true, companies: id});
+        const botPhoto = media.find((row) => !row._id.equals(created!.logo));
+        expect(botPhoto?._id).toEqual(bot?.photo);
+        expect(botPhoto).toMatchObject({company: id, isPublic: true});
     });
 
     it("takes two addresses in one country without adding place rows", async () => {

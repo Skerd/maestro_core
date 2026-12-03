@@ -5,7 +5,7 @@
  */
 
 import {ClientSession, ObjectId} from "mongodb";
-import Media from "@coreModule/database/schemas/media/media";
+import {mediaService} from "@coreModule/database/schemas/media/media.service";
 import {getGridFSStorage} from "@coreModule/utilities/gridfs/gridfsStorage";
 import {renderAppIcon} from "@coreModule/domain/portal/portalAppIcon";
 
@@ -24,7 +24,7 @@ export async function createCompanyBotPhoto(companyId: ObjectId, createdBy: Obje
         company: String(companyId),
         mediaId: mediaId.toHexString(),
     });
-    await Media.create([{
+    await mediaService.create({
         _id: mediaId,
         type: "image",
         originalName: BOT_PHOTO_NAME,
@@ -48,6 +48,6 @@ export async function createCompanyBotPhoto(companyId: ObjectId, createdBy: Obje
         company: companyId,
         createdBy,
         uploadedAt: new Date(),
-    }], session ? {session} : undefined);
+    }, {session: session ?? undefined});
     return mediaId;
 }
