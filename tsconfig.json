@@ -42,6 +42,7 @@
       "@carRentalModule/*": ["./modules/carRental/*"],
       "@dentalClinicModule/*": ["./modules/dentalClinic/*"],
       "@marketplaceModule/*": ["./modules/marketplace/*"],
+      "@classifiedsModule/*": ["./modules/classifieds/*"],
       "@initializer": ["./initializer"],
       "armonia/*": ["../armonia/*"],
     },
