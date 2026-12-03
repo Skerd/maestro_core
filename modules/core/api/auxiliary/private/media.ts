@@ -113,8 +113,9 @@ router.post(
     "/upload-batch",
     authMW("private"),
     rateLimiter({windowMs: 60000, max: 30}),
-    // The ids go into a form submitted afterwards; unused ones are swept by `core.orphanUploadCleanup`.
-    mediaUploadMW({fieldName: "files", maxFiles: 50, maxFileSize: 100 * 1024 * 1024, markPendingReference: true}),
+    // The ids go into a form submitted afterwards; unused ones are swept by `core.orphanUploadCleanup`. Videos may be as
+    // large as a video field takes (250 MB); the field's kind is checked when the form saves the ids (`mediaKind`).
+    mediaUploadMW({fieldName: "files", maxFiles: 50, maxFileSize: 100 * 1024 * 1024, maxVideoFileSize: 250 * 1024 * 1024, markPendingReference: true}),
     asyncHandler(uploadBatch),
 );
 

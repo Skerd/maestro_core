@@ -77,6 +77,15 @@ const memberSchema = new Schema<{memberships: {company: unknown; rates: unknown[
 checkTenantReferences(memberSchema, "memberships.company");
 const Member = mongoose.model("TenantRefMember", memberSchema);
 
+/** A record with video fields (`mediaKind`, D217), one of them inside a sub-document like a booking's checks. */
+const clipSchema = new Schema<{clips?: unknown[]; check?: {clips?: unknown[]}}>({
+    clips: {type: [{type: Schema.Types.ObjectId, ref: "Media"}], mediaKind: "video"},
+    check: {clips: {type: [{type: Schema.Types.ObjectId, ref: "Media"}], mediaKind: "video"}},
+});
+ownershipPlugin(clipSchema);
+lifeCyclePlugin(clipSchema);
+const ClipRecord = mongoose.model("TenantRefClipRecord", clipSchema);
+
 const companyA = new ObjectId();
 const companyB = new ObjectId();
 
@@ -377,5 +386,41 @@ describe("requested platform list entries (TD-B233)", () => {
 
     it("lets the platform use an entry it has not decided yet", async () => {
         await expect(asPlatform(() => Place.create({company: platform, country: requested}))).resolves.toBeTruthy();
+    });
+});
+
+describe("media kind (D217)", () => {
+    const wrongKind = {error_code: "media_kind_mismatch", status: 400};
+    let video: ObjectId, photo: ObjectId;
+
+    beforeEach(async () => {
+        await asCrossTenant("test fixtures", async () => {
+            await ClipRecord.deleteMany({});
+            const {insertedIds} = await Media.collection.insertMany([
+                {company: companyA, type: "video", deletedAt: null},
+                {company: companyA, type: "image", deletedAt: null},
+            ]);
+            video = insertedIds[0];
+            photo = insertedIds[1];
+        });
+    });
+
+    it("lets a video field name videos only: on create, on a save, and in a sub-document", async () => {
+        await asA(async () => {
+            const record = await ClipRecord.create({company: companyA, clips: [video], check: {clips: [video]}});
+            await expect(ClipRecord.create({company: companyA, clips: [video, photo]})).rejects.toMatchObject(wrongKind);
+            record.set("check.clips", [photo]);
+            await expect(record.save()).rejects.toMatchObject(wrongKind);
+        });
+    });
+
+    it("refuses update queries that set or push a file of another kind, and lets videos through", async () => {
+        await asA(async () => {
+            const record = await ClipRecord.create({company: companyA, clips: [video]});
+            await expect(ClipRecord.updateOne({_id: record._id}, {$set: {"check.clips": [photo]}})).rejects.toMatchObject(wrongKind);
+            await expect(ClipRecord.updateOne({_id: record._id}, {$push: {clips: photo}})).rejects.toMatchObject(wrongKind);
+            await ClipRecord.updateOne({_id: record._id}, {$push: {clips: video}});
+            expect((await ClipRecord.findById(record._id).lean())?.clips).toHaveLength(2);
+        });
     });
 });

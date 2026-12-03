@@ -27,6 +27,9 @@ import {isRequestable, UNUSABLE_REQUEST_STATUSES} from "@coreModule/database/plu
  *   The pickers hide such rows; this keeps a hand-written call from storing them (TD-B233). It judges the session, not
  *   the record, since some records live in the platform company for everyone (UserAddress, D163). Models without the
  *   tenant scope get this check alone (`checkRequestableReferences`); `allowForeignReferences` does not lift it.
+ * - A media field that holds one kind of file declares it on its path (`mediaKind: "video"`, D217): a reference to a
+ *   Media row of another `type` is refused with `media_kind_mismatch`, so an upload made for any field (upload-batch)
+ *   cannot land in a video field unless it is a video. Checked in the same lookup as the company.
  */
 
 const logger = getLogger("tenantReferences");
@@ -57,6 +60,8 @@ interface RefPath {
     path: string;
     segments: string[];
     target: string;
+    /** The Media `type` every row this path names must have (`mediaKind` on the path), if it declares one. */
+    mediaKind?: string;
 }
 
 /** Where a record names the company its references must belong to. */
@@ -67,6 +72,14 @@ interface Owner {
 }
 
 const refPathCache = new WeakMap<Schema, RefPath[]>();
+
+/** The `mediaKind` a path declares, on the path itself or on its array's element. */
+function declaredMediaKind(type: SchemaType): string | undefined {
+    const options = type.options as {mediaKind?: unknown};
+    const caster = (type as SchemaType & {caster?: SchemaType}).caster;
+    const kind = options.mediaKind ?? (caster?.options as {mediaKind?: unknown} | undefined)?.mediaKind;
+    return typeof kind === "string" ? kind : undefined;
+}
 
 function refTarget(type: SchemaType): string | undefined {
     const options = type.options as {ref?: unknown; type?: unknown};
@@ -91,7 +104,8 @@ function refPathsOf(schema: Schema, prefix: string[] = []): RefPath[] {
             return;
         }
         const target = refTarget(type);
-        if (target) paths.push({path: segments.join("."), segments, target});
+        const mediaKind = declaredMediaKind(type);
+        if (target) paths.push({path: segments.join("."), segments, target, ...(mediaKind ? {mediaKind} : {})});
     });
     if (prefix.length === 0) refPathCache.set(schema, paths);
     return paths;
@@ -344,7 +358,8 @@ async function assertReferencesInTenant(model: Model<unknown>, groups: Reference
         }
     }
     for (const {model: target, tenantOwned: owned, requestable, sharedWith, uses} of byTarget.values()) {
-        const projection: Record<string, 1> = {company: 1, ...(sharedWith ? {[sharedWith]: 1} : {}), ...(requestable ? {requestStatus: 1} : {})};
+        const kinded = [...uses.values()].flat().some(({ref}) => ref.mediaKind);
+        const projection: Record<string, 1> = {company: 1, ...(sharedWith ? {[sharedWith]: 1} : {}), ...(requestable ? {requestStatus: 1} : {}), ...(kinded ? {type: 1} : {})};
         const rows = await target.collection
             .find({_id: {$in: [...uses.keys()].map((id) => new Types.ObjectId(id))}}, {projection, session: session ?? undefined})
             .toArray();
@@ -357,6 +372,12 @@ async function assertReferencesInTenant(model: Model<unknown>, groups: Reference
                 const field = rowUses[0]?.ref.path ?? "";
                 logger.err(`Refused ${model.modelName}.${field}: ${target.modelName} ${idOf(row._id)} is ${String(row.requestStatus)} (${store?.routeModule ?? "no module"})`);
                 throw apiValidationException("reference_not_approved", field, [`${model.modelName}.${field}`], store?.languageCode ?? DEFAULT_EXCEPTION_LANGUAGE, [field]);
+            }
+            const wrongKind = rowUses.find(({ref}) => ref.mediaKind && row.type !== ref.mediaKind);
+            if (wrongKind?.ref.mediaKind) {
+                const field = wrongKind.ref.path;
+                logger.err(`Refused ${model.modelName}.${field}: ${target.modelName} ${idOf(row._id)} is a ${String(row.type)}, not a ${wrongKind.ref.mediaKind} (${store?.routeModule ?? "no module"})`);
+                throw apiValidationException("media_kind_mismatch", field, [`${model.modelName}.${field}`], store?.languageCode ?? DEFAULT_EXCEPTION_LANGUAGE, [field]);
             }
             if (!owned) continue;
             const sharedValue: unknown = sharedWith ? row[sharedWith] : undefined;

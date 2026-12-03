@@ -55,6 +55,11 @@ export interface UnifiedMediaUploadOptions {
     maxFiles?: number;
     /** Maximum file size in bytes (default: 50MB) */
     maxFileSize?: number;
+    /**
+     * Maximum size of a video file in bytes, when videos may be larger than other files (default: `maxFileSize`).
+     * A route that takes files for any field (`upload-batch`) lets videos reach their own limit and keeps the rest small.
+     */
+    maxVideoFileSize?: number;
     /** Whether to enable security scanning (default: true) */
     enableSecurityScan?: boolean;
     /** Whether to validate file content against MIME type using magic bytes (default: true) */
@@ -635,6 +640,7 @@ export function mediaUploadMW(options: UnifiedMediaUploadOptions = {}) {
         fieldMimeTypes,
         maxFiles = FILE_UPLOAD.MAX_FILES_UPLOADED,
         maxFileSize = FILE_UPLOAD.MAX_FILE_SIZE,
+        maxVideoFileSize = maxFileSize,
         enableSecurityScan = true,
         validateFileContent = true,
         sanitizeImages = true,
@@ -680,11 +686,15 @@ export function mediaUploadMW(options: UnifiedMediaUploadOptions = {}) {
         }
     };
 
+    // Multer reads up to the larger limit; a file over its own kind's limit is refused right after reading.
+    const readLimit = Math.max(maxFileSize, maxVideoFileSize);
+    const limitFor = (mimeType: string) => (mimeType.startsWith('video/') ? maxVideoFileSize : maxFileSize);
+
     // Configure multer
     const upload = multer({
         storage,
         limits: {
-            fileSize: maxFileSize,
+            fileSize: readLimit,
             files: maxFiles
         },
         fileFilter
@@ -731,7 +741,7 @@ export function mediaUploadMW(options: UnifiedMediaUploadOptions = {}) {
                 multerMiddleware(req, res, (err: any) => {
                     if (err) {
                         if (err.code === 'LIMIT_FILE_SIZE') {
-                            return reject(apiValidationException("file_too_large", null, null, languageCode, [formatSizeLimit(maxFileSize)]));
+                            return reject(apiValidationException("file_too_large", null, null, languageCode, [formatSizeLimit(readLimit)]));
                         }
                         // Multer reports a field over its maxCount as an unexpected file.
                         if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
@@ -799,6 +809,11 @@ export function mediaUploadMW(options: UnifiedMediaUploadOptions = {}) {
                 files = (req.files as Express.Multer.File[]) || [];
             }
             
+            const oversized = files.find((file) => file.size > limitFor(file.mimetype));
+            if (oversized) {
+                throw apiValidationException("file_too_large", null, null, languageCode, [formatSizeLimit(limitFor(oversized.mimetype))]);
+            }
+
             if (!files || files.length === 0) {
                 logger.finish("No files uploaded");
                 if (fields) {

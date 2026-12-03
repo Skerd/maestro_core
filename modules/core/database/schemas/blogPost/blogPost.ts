@@ -116,6 +116,7 @@ const BlogPostSchema = new Schema<IBlogPost>(
             },
         },
         videoGallery: {
+            mediaKind: "video",
             type: [{type: SchemaTypes.ObjectId, ref: "Media"}],
             default: [],
             refAllowlist: MediaSimpleSnippet,

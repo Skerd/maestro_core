@@ -113,6 +113,7 @@ const app = appFor([
     {basePath: "/upload-then-fail", router: failingAfterUpload},
     {basePath: "/upload", router: uploadRouter({fields: {files: 3}})},
     {basePath: "/upload-small", router: uploadRouter({fields: {files: 3}, maxFileSize: 2 * 1024})},
+    {basePath: "/upload-small-but-videos", router: uploadRouter({fields: {files: 3}, maxFileSize: 2 * 1024, maxVideoFileSize: 5 * 1024 * 1024})},
     {basePath: "/upload-images", router: uploadRouter({fields: {files: 3}, fieldMimeTypes: {files: ["image/jpeg", "image/png"]}})},
     {basePath: "/upload-health", router: uploadRouter({fields: {files: 3}, healthData: true})},
 ]);
@@ -362,6 +363,17 @@ describe("a refused file reaches the caller", () => {
         const res = await upload([{data: Buffer.alloc(3 * 1024, 65), name: "notes.txt", type: "text/plain"}], "/upload-small");
         expect(res.body.error_code).toBe("file_too_large");
         expect(res.body.message).toBe("This file is larger than the 2 KB upload limit.");
+    });
+
+    it("lets a video reach its own size limit while other files keep theirs (upload-batch, D217)", async () => {
+        detector.scores = {porn: 0, hentai: 0, sexy: 0, neutral: 1, drawing: 0};
+        const clip = testVideo(2);
+        expect(clip.length).toBeGreaterThan(2 * 1024);
+        const video = await upload([{data: clip, name: "tour.mp4", type: "video/mp4"}], "/upload-small-but-videos");
+        expect(video.status).toBe(200);
+        const text = await upload([{data: Buffer.alloc(3 * 1024, 65), name: "notes.txt", type: "text/plain"}], "/upload-small-but-videos");
+        expect(text.body.error_code).toBe("file_too_large");
+        expect(text.body.message).toBe("This file is larger than the 2 KB upload limit.");
     });
 
     it("lists the types a field accepts when refusing another", async () => {
