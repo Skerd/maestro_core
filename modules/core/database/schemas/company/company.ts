@@ -272,6 +272,7 @@ const CompanySchema: Schema = new Schema(
             default: ''
         },
         logo: {
+            mediaKind: "image",
             type: SchemaTypes.ObjectId,
             ref: "Media",
             dynamicTableConfiguration: {

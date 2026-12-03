@@ -98,6 +98,7 @@ const BlogPostSchema = new Schema<IBlogPost>(
             },
         },
         mainImage: {
+            mediaKind: "image",
             type: SchemaTypes.ObjectId,
             ref: "Media",
             required: false,
@@ -108,6 +109,7 @@ const BlogPostSchema = new Schema<IBlogPost>(
             },
         },
         imageGallery: {
+            mediaKind: "image",
             type: [{type: SchemaTypes.ObjectId, ref: "Media"}],
             default: [],
             refAllowlist: MediaSimpleSnippet,

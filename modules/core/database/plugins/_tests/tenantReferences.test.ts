@@ -328,7 +328,7 @@ describe("records without the tenant scope (TD-B109)", () => {
             Role.collection.insertOne({company: companyA, name: "A"}),
             Role.collection.insertOne({company: companyB, name: "B"}),
             Country.collection.insertOne({company: companyB, code: "CH"}),
-            Media.collection.insertOne({company: companyB}),
+            Media.collection.insertOne({company: companyB, type: "image"}),
         ]);
         await expect(Company.updateOne({_id: companyA}, {$set: {logo: mediaB}})).rejects.toMatchObject(refused);
         // A country is a platform row every company names (D160), whoever owns it.
@@ -421,6 +421,13 @@ describe("media kind (D217)", () => {
             await expect(ClipRecord.updateOne({_id: record._id}, {$push: {clips: photo}})).rejects.toMatchObject(wrongKind);
             await ClipRecord.updateOne({_id: record._id}, {$push: {clips: video}});
             expect((await ClipRecord.findById(record._id).lean())?.clips).toHaveLength(2);
+        });
+    });
+
+    it("refuses another company's file as outside the tenant, never saying what kind it is", async () => {
+        const foreignPhoto = (await Media.collection.insertOne({company: companyB, type: "image", deletedAt: null})).insertedId;
+        await asA(async () => {
+            await expect(ClipRecord.create({company: companyA, clips: [foreignPhoto]})).rejects.toMatchObject(refused);
         });
     });
 });

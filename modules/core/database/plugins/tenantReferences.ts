@@ -373,22 +373,25 @@ async function assertReferencesInTenant(model: Model<unknown>, groups: Reference
                 logger.err(`Refused ${model.modelName}.${field}: ${target.modelName} ${idOf(row._id)} is ${String(row.requestStatus)} (${store?.routeModule ?? "no module"})`);
                 throw apiValidationException("reference_not_approved", field, [`${model.modelName}.${field}`], store?.languageCode ?? DEFAULT_EXCEPTION_LANGUAGE, [field]);
             }
+            if (owned) {
+                const sharedValue: unknown = sharedWith ? row[sharedWith] : undefined;
+                const shared = Array.isArray(sharedValue) ? sharedValue.map(idOf) : [];
+                // No company resolved (nothing matched) judges nothing.
+                const foreign = rowUses
+                    .find(({group}) => !(companies.get(group) ?? []).every((company) => company === rowOwner || shared.includes(company)));
+                if (foreign) {
+                    const field = foreign.ref.path;
+                    logger.err(`Refused ${model.modelName}.${field}: ${target.modelName} ${idOf(row._id)} belongs to another company (${store?.routeModule ?? "no module"})`);
+                    throw apiValidationException("reference_outside_tenant", field, [`${model.modelName}.${field}`], store?.languageCode ?? DEFAULT_EXCEPTION_LANGUAGE, [field]);
+                }
+            }
+            // After the company check, so a refusal never tells what kind of file another company's row is.
             const wrongKind = rowUses.find(({ref}) => ref.mediaKind && row.type !== ref.mediaKind);
             if (wrongKind?.ref.mediaKind) {
                 const field = wrongKind.ref.path;
                 logger.err(`Refused ${model.modelName}.${field}: ${target.modelName} ${idOf(row._id)} is a ${String(row.type)}, not a ${wrongKind.ref.mediaKind} (${store?.routeModule ?? "no module"})`);
                 throw apiValidationException("media_kind_mismatch", field, [`${model.modelName}.${field}`], store?.languageCode ?? DEFAULT_EXCEPTION_LANGUAGE, [field]);
             }
-            if (!owned) continue;
-            const sharedValue: unknown = sharedWith ? row[sharedWith] : undefined;
-            const shared = Array.isArray(sharedValue) ? sharedValue.map(idOf) : [];
-            // No company resolved (nothing matched) judges nothing.
-            const foreign = rowUses
-                .find(({group}) => !(companies.get(group) ?? []).every((company) => company === rowOwner || shared.includes(company)));
-            if (!foreign) continue;
-            const field = foreign.ref.path;
-            logger.err(`Refused ${model.modelName}.${field}: ${target.modelName} ${idOf(row._id)} belongs to another company (${store?.routeModule ?? "no module"})`);
-            throw apiValidationException("reference_outside_tenant", field, [`${model.modelName}.${field}`], store?.languageCode ?? DEFAULT_EXCEPTION_LANGUAGE, [field]);
         }
     }
 }
