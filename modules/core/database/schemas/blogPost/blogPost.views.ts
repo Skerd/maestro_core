@@ -107,8 +107,8 @@ export const blogPostSheetView: ViewConfig = {
         },
         {
             render: "#SheetGroup",
-            permissions: {readAny: ["mainImage", "imageGallery"]},
-            dependentAny: ["mainImage", "imageGallery"],
+            permissions: {readAny: ["mainImage", "imageGallery", "videoGallery"]},
+            dependentAny: ["mainImage", "imageGallery", "videoGallery"],
             props: {title: "gallery"},
             children: [
                 {
@@ -122,6 +122,7 @@ export const blogPostSheetView: ViewConfig = {
                                 widget: "#GalleryCarousel",
                                 widgetProps: {
                                     imageGalleryField: "imageGallery",
+                                    videoGalleryField: "videoGallery",
                                     showThumbnails: false,
                                     allowFullScreen: false,
                                     coverAfterFirst: false,
@@ -252,6 +253,21 @@ const blogPostCreateFormNodes: ViewConfig["nodes"] = [
             },
         ],
     },
+    {
+        render: "#TitleWithCollapse",
+        props: {title: "form.videoGalleryLabel"},
+        children: [
+            {
+                render: "#Field",
+                field: {
+                    name: "videoGallery",
+                    widget: "#MediaField",
+                    label: "form.videoGalleryLabel",
+                    widgetProps: {mediaType: "video", mode: "multiple", maxCount: 3},
+                },
+            },
+        ],
+    },
 ];
 
 const blogPostEditFormNodes: ViewConfig["nodes"] = [
@@ -378,6 +394,23 @@ const blogPostEditFormNodes: ViewConfig["nodes"] = [
                     widgetProps: {mediaType: "image", mode: "multiple", maxCount: 20},
                 },
                 permissions: {read: "imageGallery", write: "imageGallery"},
+            },
+        ],
+    },
+    {
+        render: "#TitleWithCollapse",
+        props: {title: "form.videoGalleryLabel"},
+        permissions: {readAny: ["videoGallery"], writeAny: ["videoGallery"]},
+        children: [
+            {
+                render: "#Field",
+                field: {
+                    name: "videoGallery",
+                    widget: "#MediaField",
+                    label: "form.videoGalleryLabel",
+                    widgetProps: {mediaType: "video", mode: "multiple", maxCount: 3},
+                },
+                permissions: {read: "videoGallery", write: "videoGallery"},
             },
         ],
     },

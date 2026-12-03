@@ -20,6 +20,7 @@ export function blogPostToDTO(doc: IBlogPost): BlogPost {
         content: doc.content,
         mainImage: doc.mainImage ? mapMedia(doc.mainImage) : undefined,
         imageGallery: doc.imageGallery?.length ? doc.imageGallery.map(mapMedia) : undefined,
+        videoGallery: doc.videoGallery?.length ? doc.videoGallery.map(mapMedia) : undefined,
         published: doc.published ?? false,
         publishedAt: publishedAt || undefined,
         ...mapOwnershipToDTO(doc),

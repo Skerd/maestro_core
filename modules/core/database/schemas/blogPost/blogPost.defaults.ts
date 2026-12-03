@@ -16,6 +16,7 @@ export type BlogPostSeed = {
     publishedDaysAgo?: number;
     mainImage?: ObjectId;
     imageGallery?: ObjectId[];
+    videoGallery?: ObjectId[];
     /** Shown as the post's author on public sites. */
     createdBy: ObjectId;
 };
@@ -51,6 +52,7 @@ export async function createBlogPosts(
                 content: seed.content,
                 mainImage: seed.mainImage,
                 imageGallery: seed.imageGallery ?? [],
+                videoGallery: seed.videoGallery ?? [],
                 published,
                 publishedAt: published ? dayjs().subtract(seed.publishedDaysAgo!, "day").toDate() : undefined,
                 company: company._id,

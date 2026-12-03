@@ -35,6 +35,7 @@ const DEFAULT_LIMIT = 24;
 const POST_POPULATE = [
     "mainImage",
     "imageGallery",
+    "videoGallery",
     "category",
     "createdBy",
     {path: "company", select: "name logo siteSlug siteHost"},
@@ -110,6 +111,7 @@ function mapPublicPost(post: IBlogPost): PublicBlogPostItem {
         excerpt,
         mainImage: publicMediaUrl(post.mainImage),
         imageGallery: publicMediaUrls(post.imageGallery),
+        videoGallery: publicMediaUrls(post.videoGallery),
         publishedAt: dateToISOString(post.publishedAt) || undefined,
         category: category
             ? {_id: category._id, name: category.name, slug: category.slug}

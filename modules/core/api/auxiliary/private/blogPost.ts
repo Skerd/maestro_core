@@ -13,7 +13,8 @@ import {blogPostToDTO, blogPostsToDTO} from "@coreModule/utilities/mappers/blogP
 import {blogPostsToSelect} from "@coreModule/utilities/mappers/blogPost/blogPostMapper.select";
 
 const mediaUpload = mediaUploadMW({
-    fields: {mainImage: 1, imageGallery: 20},
+    fields: {mainImage: 1, imageGallery: 20, videoGallery: 3},
+    fieldMimeTypes: {videoGallery: ["video/mp4", "video/webm", "video/quicktime"]},
     maxFileSize: 250 * 1024 * 1024,
 });
 

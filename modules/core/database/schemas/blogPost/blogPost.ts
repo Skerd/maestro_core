@@ -35,6 +35,7 @@ export interface IBlogPost extends Document, IOwnershipPluginFields, ISoftDelete
     content: string;
     mainImage?: IMedia;
     imageGallery: IMedia[];
+    videoGallery: IMedia[];
     published: boolean;
     publishedAt?: Date;
 }
@@ -107,6 +108,14 @@ const BlogPostSchema = new Schema<IBlogPost>(
             },
         },
         imageGallery: {
+            type: [{type: SchemaTypes.ObjectId, ref: "Media"}],
+            default: [],
+            refAllowlist: MediaSimpleSnippet,
+            dynamicTableConfiguration: {
+                sortable: false,
+            },
+        },
+        videoGallery: {
             type: [{type: SchemaTypes.ObjectId, ref: "Media"}],
             default: [],
             refAllowlist: MediaSimpleSnippet,
