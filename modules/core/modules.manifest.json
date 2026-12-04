@@ -36,6 +36,6 @@
   },
   "classifieds": {
     "dependsOn": ["core"],
-    "description": "Classifieds: people and businesses post things for sale (cars, phones, property, jobs) under platform-managed categories"
+    "description": "Buy & Sell (classifieds): people and businesses post things for sale (cars, phones, property, jobs) under platform-managed categories"
   }
 }
